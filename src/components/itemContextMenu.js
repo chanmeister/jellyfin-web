@@ -25,6 +25,24 @@ const DOWNLOAD_ALL_TYPES = [
     BaseItemKind.Series
 ];
 
+/**
+ * An episode file that is not inside a show folder: an episode without a show, or a video taken for a movie
+ * whose file name has an episode number such as S01E02. The server checks again before moving anything.
+ */
+function isLooseEpisode(item) {
+    if (!item.Path || item.SeriesId) {
+        return false;
+    }
+
+    if (item.Type === BaseItemKind.Episode) {
+        return true;
+    }
+
+    const fileName = item.Path.split(/[\\/]/).pop();
+    return (item.Type === BaseItemKind.Movie || item.Type === BaseItemKind.Video)
+        && /(^|[^a-z0-9])s\d{1,4}[ ._-]?e\d{1,4}/i.test(fileName);
+}
+
 function getDeleteLabel(type) {
     switch (type) {
         case BaseItemKind.Series:
@@ -307,6 +325,22 @@ export async function getCommands(options) {
         });
     }
 
+    if (user.Policy.IsAdministrator && item.LockData) {
+        commands.push({
+            name: globalize.translate('RefreshLockedItem'),
+            id: 'refreshlocked',
+            icon: 'lock_open'
+        });
+    }
+
+    if (user.Policy.IsAdministrator && isLooseEpisode(item)) {
+        commands.push({
+            name: globalize.translate('MoveToShowFolder'),
+            id: 'movetoshowfolder',
+            icon: 'drive_file_move'
+        });
+    }
+
     // Only show playlist edit actions if the user can modify the playlist
     if (item.PlaylistItemId && options.playlistId && options.canEditPlaylist) {
         commands.push({
@@ -546,6 +580,21 @@ function executeCommand(item, id, options) {
                     startMultiSelect(card);
                 });
                 break;
+            case 'refreshlocked':
+                apiClient.ajax({
+                    type: 'POST',
+                    url: apiClient.getUrl('Items/' + itemId + '/RefreshLocked')
+                }).then(function () {
+                    toast(globalize.translate('RefreshLockedStarted'));
+                    getResolveFunction(resolve, id)();
+                }, function (response) {
+                    toast(globalize.translate(response?.status === 409 ? 'RefreshLockedAlreadyRunning' : 'ErrorDefault'));
+                    reject(response);
+                });
+                break;
+            case 'movetoshowfolder':
+                moveToShowFolder(apiClient, item).then(getResolveFunction(resolve, id, true), reject);
+                break;
             case 'refresh':
                 refresh(apiClient, item);
                 getResolveFunction(resolve, id)();
@@ -776,6 +825,34 @@ function deleteItem(apiClient, item) {
             }, reject);
         });
     });
+}
+
+/**
+ * Moves an episode that is not in a show folder into one, named after the show (the user can change the name).
+ * The server then scans the new folder and looks up the show's details, even inside a locked folder.
+ */
+async function moveToShowFolder(apiClient, item) {
+    const suggestion = await apiClient.getJSON(apiClient.getUrl('Items/' + item.Id + '/ShowFolder'));
+    const { default: prompt } = await import('./prompt/prompt');
+    const name = (await prompt({
+        title: globalize.translate('MoveToShowFolder'),
+        label: globalize.translate('LabelShowFolderName'),
+        description: globalize.translate('MoveToShowFolderHelp'),
+        value: suggestion.Name,
+        confirmText: globalize.translate('MoveToShowFolder')
+    })).trim();
+
+    try {
+        await apiClient.ajax({
+            type: 'POST',
+            url: apiClient.getUrl('Items/' + item.Id + '/MoveToShowFolder', { name })
+        });
+    } catch (response) {
+        toast(globalize.translate(response?.status === 409 ? 'MoveToShowFolderFileExists' : 'MoveToShowFolderFailed'));
+        throw response;
+    }
+
+    toast(globalize.translate('MovedToShowFolder', name));
 }
 
 function refresh(apiClient, item) {
