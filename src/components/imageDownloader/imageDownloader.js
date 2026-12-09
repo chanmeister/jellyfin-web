@@ -1,3 +1,4 @@
+import escapeHtml from 'escape-html';
 import { AppFeature } from 'constants/appFeature';
 import dom from '../../utils/dom';
 import loading from '../loading/loading';
@@ -10,6 +11,8 @@ import scrollHelper from '../../scripts/scrollHelper';
 import globalize from '../../lib/globalize';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
 import '../../elements/emby-checkbox/emby-checkbox';
+import '../../elements/emby-input/emby-input';
+import '../../elements/emby-select/emby-select';
 import '../../elements/emby-button/paper-icon-button-light';
 import '../../elements/emby-button/emby-button';
 import '../formdialog.scss';
@@ -31,6 +34,9 @@ let browsableImageStartIndex = 0;
 let browsableImageType = 'Primary';
 let selectedProvider;
 let browsableParentId;
+// For folders: the movie or series whose images are shown ({ type, providerIds, name }), or null while searching.
+let folderImageSource;
+let currentItemName;
 
 function getBaseRemoteOptions(page, forceCurrentItemId = false) {
     const options = {};
@@ -53,6 +59,11 @@ function reloadBrowsableImages(page, apiClient) {
     options.startIndex = browsableImageStartIndex;
     options.limit = browsableImagePageSize;
     options.IncludeAllLanguages = page.querySelector('#chkAllLanguages').checked;
+
+    if (folderImageSource) {
+        options.SourceType = folderImageSource.type;
+        options.SourceProviderIds = folderImageSource.providerIds;
+    }
 
     const provider = selectedProvider || '';
 
@@ -275,6 +286,102 @@ function getRemoteImageHtml(image, imageType) {
     return html;
 }
 
+function isFolderSearch() {
+    return currentItemType === 'Folder';
+}
+
+function showFolderSearchForm(page) {
+    folderImageSource = null;
+    page.querySelector('.folderImageSearchForm').classList.remove('hide');
+    page.querySelector('.folderSearchSource').classList.add('hide');
+    page.querySelector('.folderSearchResults').classList.remove('hide');
+    page.querySelector('.imageFilters').classList.add('hide');
+    page.querySelector('.availableImagesList').innerHTML = '';
+}
+
+function searchFolderTitles(page, apiClient) {
+    const type = page.querySelector('#selectFolderSearchType').value;
+    const name = page.querySelector('#txtFolderSearchName').value.trim();
+    if (!name) {
+        return;
+    }
+
+    loading.show();
+    apiClient.ajax({
+        type: 'POST',
+        url: apiClient.getUrl(`Items/RemoteSearch/${type}`),
+        data: JSON.stringify({ SearchInfo: { Name: name }, IncludeDisabledProviders: true }),
+        contentType: 'application/json',
+        dataType: 'json'
+    }).then(results => {
+        loading.hide();
+        renderFolderTitleResults(page, apiClient, type, results || []);
+    }, () => {
+        loading.hide();
+        renderFolderTitleResults(page, apiClient, type, []);
+    });
+}
+
+function getProviderIdsParam(providerIds) {
+    return Object.keys(providerIds || {})
+        .filter(key => providerIds[key])
+        .map(key => key + ':' + providerIds[key])
+        .join(',');
+}
+
+function getTitleImageHtml(result, type) {
+    if (result.ImageUrl) {
+        return `<div class="cardImageContainer coveredImage" style="background-image:url('${encodeURI(result.ImageUrl).replace(/'/g, '%27')}');"></div>`;
+    }
+
+    const icon = type === 'Series' ? 'tv' : 'movie';
+    return `<div class="cardImageContainer coveredImage defaultCardBackground"><span class="cardImageIcon material-icons ${icon}" aria-hidden="true"></span></div>`;
+}
+
+function renderFolderTitleResults(page, apiClient, type, results) {
+    const container = page.querySelector('.folderSearchResults');
+    const usable = results.filter(r => getProviderIdsParam(r.ProviderIds));
+    if (!usable.length) {
+        container.innerHTML = '<p>' + globalize.translate('NoSubtitleSearchResultsFound') + '</p>';
+        return;
+    }
+
+    container.innerHTML = usable.map((result, index) => {
+        const name = escapeHtml(result.Name || '');
+        const year = result.ProductionYear ? String(result.ProductionYear) : '';
+        const image = getTitleImageHtml(result, type);
+        return '<button type="button" class="card portraitCard scalableCard btnFolderTitle" data-index="' + index + '" style="cursor:pointer;">'
+            + '<div class="cardBox visualCardBox">'
+            + '<div class="cardScalable visualCardBox-cardScalable"><div class="cardPadder-portrait"></div><div class="cardContent">' + image + '</div></div>'
+            + '<div class="cardFooter visualCardBox-cardFooter">'
+            + '<div class="cardText cardTextCentered">' + name + '</div>'
+            + '<div class="cardText cardText-secondary cardTextCentered">' + year + '&nbsp;</div>'
+            + '</div></div></button>';
+    }).join('');
+
+    container.querySelectorAll('.btnFolderTitle').forEach(card => {
+        card.addEventListener('click', () => {
+            const result = usable[parseInt(card.getAttribute('data-index'), 10)];
+            chooseFolderTitle(page, apiClient, type, result);
+        });
+    });
+}
+
+function chooseFolderTitle(page, apiClient, type, result) {
+    folderImageSource = {
+        type,
+        providerIds: getProviderIdsParam(result.ProviderIds),
+        name: result.ProductionYear ? `${result.Name} (${result.ProductionYear})` : result.Name
+    };
+    page.querySelector('.folderImageSearchForm').classList.add('hide');
+    page.querySelector('.folderSearchResults').classList.add('hide');
+    page.querySelector('.folderSearchSource').classList.remove('hide');
+    page.querySelector('.folderSearchSourceName').textContent = folderImageSource.name;
+    page.querySelector('.imageFilters').classList.remove('hide');
+    selectedProvider = null;
+    reloadBrowsableImagesFirstPage(page, apiClient);
+}
+
 function reloadBrowsableImagesFirstPage(page, apiClient) {
     browsableImageStartIndex = 0;
     reloadBrowsableImages(page, apiClient);
@@ -300,6 +407,15 @@ function initEditor(page, apiClient) {
 
     page.querySelector('#chkShowParentImages').addEventListener('change', function () {
         reloadBrowsableImagesFirstPage(page, apiClient);
+    });
+
+    page.querySelector('.folderImageSearchForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        searchFolderTitles(page, apiClient);
+    });
+
+    page.querySelector('.btnFolderSearchAgain').addEventListener('click', function () {
+        showFolderSearchForm(page);
     });
 
     page.addEventListener('click', function (e) {
@@ -359,6 +475,15 @@ function showEditor(itemId, serverId, itemType) {
         dialogHelper.close(dlg);
     });
 
+    if (isFolderSearch()) {
+        // Folders have no images online: let the user pick a movie or show to borrow images from.
+        editorContent.querySelector('.folderImageSearch').classList.remove('hide');
+        editorContent.querySelector('#txtFolderSearchName').value = currentItemName || '';
+        showFolderSearchForm(editorContent);
+        loading.hide();
+        return;
+    }
+
     reloadBrowsableImages(editorContent, apiClient);
 }
 
@@ -377,7 +502,7 @@ function onDialogClosed() {
     }
 }
 
-export function show(itemId, serverId, itemType, imageType, parentId) {
+export function show(itemId, serverId, itemType, imageType, parentId, itemName) {
     return new Promise(function (resolve, reject) {
         currentResolve = resolve;
         currentReject = reject;
@@ -386,6 +511,8 @@ export function show(itemId, serverId, itemType, imageType, parentId) {
         browsableImageType = imageType || 'Primary';
         selectedProvider = null;
         browsableParentId = parentId;
+        folderImageSource = null;
+        currentItemName = itemName;
         showEditor(itemId, serverId, itemType);
     });
 }

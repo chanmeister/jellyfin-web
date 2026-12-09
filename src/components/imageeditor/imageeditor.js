@@ -26,6 +26,10 @@ const enableFocusTransform = !browser.slow && !browser.edge;
 let currentItem;
 let hasChanges = false;
 
+function canBorrowImages(item) {
+    return item.Type === 'Folder' && !(item.LockedFields || []).includes('PlainFolder');
+}
+
 function getBaseRemoteOptions() {
     return { itemId: currentItem.Id };
 }
@@ -55,7 +59,9 @@ function addListeners(container, className, eventName, fn) {
 function reloadItem(page, item, apiClient, focusContext) {
     currentItem = item;
 
-    apiClient.getRemoteImageProviders(getBaseRemoteOptions()).then(function (providers) {
+    apiClient.getRemoteImageProviders(getBaseRemoteOptions()).then(function (remoteProviders) {
+        // Folders have no image sources of their own, but can borrow a movie's or show's images.
+        const providers = remoteProviders.length || !canBorrowImages(item) ? remoteProviders : [{ Name: 'Search' }];
         const btnBrowseAllImages = page.querySelectorAll('.btnBrowseAllImages');
         for (let i = 0, length = btnBrowseAllImages.length; i < length; i++) {
             if (providers.length) {
@@ -260,7 +266,8 @@ function showImageDownloader(page, imageType) {
             currentItem.ServerId,
             currentItem.Type,
             imageType,
-            currentItem.Type == 'Season' ? currentItem.ParentId : null
+            currentItem.Type == 'Season' ? currentItem.ParentId : null,
+            currentItem.Name
         ).then(function () {
             hasChanges = true;
             reload(page);

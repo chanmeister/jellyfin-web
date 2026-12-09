@@ -7,7 +7,33 @@
 
 <div class="formDialogContent smoothScrollY">
     <div class="dialogContentInner">
-        <div class="flex align-items-center justify-content-center flex-wrap-wrap" style="margin: 2em 0;">
+        <div class="folderImageSearch hide" style="margin: 1.5em 0 0;">
+            <form class="folderImageSearchForm">
+                <div class="fieldDescription" style="margin-bottom: 1em;">${FolderImageSearchHelp}</div>
+                <div class="flex align-items-center flex-wrap-wrap">
+                    <div class="selectContainer" style="margin: 0 1em 0 0;">
+                        <select id="selectFolderSearchType" is="emby-select" label="${LabelType}">
+                            <option value="Movie">${Movie}</option>
+                            <option value="Series">${Series}</option>
+                        </select>
+                    </div>
+                    <div class="inputContainer flex-grow" style="margin: 0 1em 0 0; min-width: 12em;">
+                        <input is="emby-input" type="text" id="txtFolderSearchName" label="${LabelFolderImageSearchTitle}" required="required" autocomplete="off" />
+                    </div>
+                    <button is="emby-button" type="submit" class="raised button-submit" style="margin: 0;">
+                        <span>${Search}</span>
+                    </button>
+                </div>
+            </form>
+            <div class="folderSearchSource hide flex align-items-center flex-wrap-wrap" style="margin-top: 1em;">
+                <h3 class="folderSearchSourceName" style="margin: 0 1em 0 0;"></h3>
+                <button is="emby-button" type="button" class="btnFolderSearchAgain raised" style="margin: 0;">
+                    <span>${ButtonChooseAnotherTitle}</span>
+                </button>
+            </div>
+            <div class="folderSearchResults vertical-wrap centered" style="margin-top: 1em;"></div>
+        </div>
+        <div class="imageFilters flex align-items-center justify-content-center flex-wrap-wrap" style="margin: 2em 0;">
 
             <div style="margin: 0;">
                 <div class="selectContainer">
