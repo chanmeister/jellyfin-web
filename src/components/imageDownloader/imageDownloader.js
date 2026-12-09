@@ -37,6 +37,8 @@ let browsableParentId;
 // For folders: the movie or series whose images are shown ({ type, providerIds, name }), or null while searching.
 let folderImageSource;
 let currentItemName;
+// True for an item that has no online ids of its own (and, for a season, whose show has none either).
+let currentItemNeedsTitleSearch = false;
 
 function getBaseRemoteOptions(page, forceCurrentItemId = false) {
     const options = {};
@@ -287,7 +289,9 @@ function getRemoteImageHtml(image, imageType) {
 }
 
 function isFolderSearch() {
-    return currentItemType === 'Folder';
+    // Plain folders, and movies or shows never identified (no online ids), can't look up images by
+    // themselves: let the user search a title instead.
+    return currentItemType === 'Folder' || currentItemNeedsTitleSearch;
 }
 
 function showFolderSearchForm(page) {
@@ -502,8 +506,9 @@ function onDialogClosed() {
     }
 }
 
-export function show(itemId, serverId, itemType, imageType, parentId, itemName) {
+export function show(itemId, serverId, itemType, imageType, parentId, itemName, needsTitleSearch) {
     return new Promise(function (resolve, reject) {
+        currentItemNeedsTitleSearch = !!needsTitleSearch;
         currentResolve = resolve;
         currentReject = reject;
         hasChanges = false;

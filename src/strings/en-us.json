@@ -371,7 +371,7 @@
     "FileReadError": "An error occurred while reading the file.",
     "Filter": "Filter",
     "Filters": "Filters",
-    "FolderImageSearchHelp": "Search for a movie or show, then pick one of its images for this folder. The image you pick stays, even when new files are added.",
+    "FolderImageSearchHelp": "Search for a movie or show, then pick one of its images. The image you pick stays, even when new files are added.",
     "Folders": "Folders",
     "FormatValue": "Format: {0}",
     "Framerate": "Framerate",

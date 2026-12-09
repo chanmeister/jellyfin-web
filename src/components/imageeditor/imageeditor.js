@@ -259,15 +259,44 @@ function renderBackdrops(page, apiClient, item, imageInfos, imageProviders) {
     }
 }
 
+function hasProviderIds(item) {
+    return Object.values(item?.ProviderIds || {}).some(Boolean);
+}
+
+// Movies, shows, seasons and collections look up images with their online ids; without any there is
+// nothing to search with, so the image downloader offers a title search instead.
+async function needsTitleSearch(item) {
+    if (!['Movie', 'Series', 'Season', 'BoxSet'].includes(item.Type) || hasProviderIds(item)) {
+        return false;
+    }
+
+    // A season's images are looked up with its show's ids.
+    if (item.Type === 'Season' && item.SeriesId) {
+        try {
+            const apiClient = ServerConnections.getApiClient(item.ServerId);
+            const series = await apiClient.getItem(apiClient.getCurrentUserId(), item.SeriesId);
+            return !hasProviderIds(series);
+        } catch {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 function showImageDownloader(page, imageType) {
-    import('../imageDownloader/imageDownloader').then((ImageDownloader) => {
+    Promise.all([
+        import('../imageDownloader/imageDownloader'),
+        needsTitleSearch(currentItem)
+    ]).then(([ImageDownloader, titleSearch]) => {
         ImageDownloader.show(
             currentItem.Id,
             currentItem.ServerId,
             currentItem.Type,
             imageType,
             currentItem.Type == 'Season' ? currentItem.ParentId : null,
-            currentItem.Name
+            currentItem.Name,
+            titleSearch
         ).then(function () {
             hasChanges = true;
             reload(page);
