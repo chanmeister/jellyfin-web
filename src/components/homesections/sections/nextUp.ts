@@ -1,4 +1,5 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models/base-item-dto';
+import type { BaseItemDtoQueryResult } from '@jellyfin/sdk/lib/generated-client/models/base-item-dto-query-result';
 import { ImageType } from '@jellyfin/sdk/lib/generated-client/models/image-type';
 import { ItemFields } from '@jellyfin/sdk/lib/generated-client/models/item-fields';
 import type { ApiClient } from 'jellyfin-apiclient';
@@ -16,19 +17,51 @@ import { queryClient } from 'utils/query/queryClient';
 
 import type { SectionContainerElement, SectionOptions } from './section';
 
+/**
+ * Leaves out the episodes the user removed from Next Up. When the server returned the whole list,
+ * forgets removed episodes that are no longer next up, so the saved list does not grow forever.
+ */
+function filterHiddenNextUp(
+    result: BaseItemDtoQueryResult,
+    hidden: string[],
+    limit: number,
+    userSettings: UserSettings
+) {
+    const items = result.Items ?? [];
+    if (!hidden.length) {
+        return result;
+    }
+
+    if (items.length < limit + hidden.length) {
+        const current = new Set(items.map(item => item.Id));
+        const stillHidden = hidden.filter(id => current.has(id));
+        if (stillHidden.length !== hidden.length) {
+            userSettings.hiddenNextUpEpisodes(stillHidden);
+        }
+    }
+
+    return {
+        ...result,
+        Items: items.filter(item => !item.Id || !hidden.includes(item.Id)).slice(0, limit)
+    };
+}
+
 function getNextUpFetchFn(
     apiClient: ApiClient,
     userSettings: UserSettings,
     { enableOverflow }: SectionOptions
 ) {
-    return function () {
+    return async function () {
         const api = ServerConnections.getApi(apiClient.serverId());
+        const hidden = userSettings.hiddenNextUpEpisodes();
+        const limit = enableOverflow ? 24 : 15;
         const oldestDateForNextUp = new Date();
         oldestDateForNextUp.setDate(oldestDateForNextUp.getDate() - userSettings.maxDaysForNextUp());
-        return queryClient
+        const result = await queryClient
             .fetchQuery(getNextUpQuery(api, {
                 userId: apiClient.getCurrentUserId(),
-                limit: enableOverflow ? 24 : 15,
+                // Ask for extra so the row stays full after leaving out removed shows
+                limit: limit + hidden.length,
                 fields: [
                     ItemFields.PrimaryImageAspectRatio,
                     ItemFields.DateCreated,
@@ -46,6 +79,8 @@ function getNextUpFetchFn(
                 enableResumable: false,
                 enableRewatching: userSettings.enableRewatchingInNextUp()
             }));
+
+        return filterHiddenNextUp(result, hidden, limit, userSettings);
     };
 }
 
@@ -100,9 +135,9 @@ export function loadNextUp(
 
     if (options.enableOverflow) {
         html += '<div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale" data-centerfocus="true">';
-        html += '<div is="emby-itemscontainer" class="itemsContainer scrollSlider focuscontainer-x" data-monitor="videoplayback,markplayed">';
+        html += '<div is="emby-itemscontainer" class="itemsContainer scrollSlider focuscontainer-x" data-monitor="videoplayback,markplayed" data-homesection="nextup" data-homesectiontitle="NextUp">';
     } else {
-        html += '<div is="emby-itemscontainer" class="itemsContainer padded-left padded-right vertical-wrap focuscontainer-x" data-monitor="videoplayback,markplayed">';
+        html += '<div is="emby-itemscontainer" class="itemsContainer padded-left padded-right vertical-wrap focuscontainer-x" data-monitor="videoplayback,markplayed" data-homesection="nextup" data-homesectiontitle="NextUp">';
     }
 
     if (options.enableOverflow) {

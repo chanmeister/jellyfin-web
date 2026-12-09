@@ -1528,6 +1528,7 @@
     "Remixer": "Remixer",
     "RemoveFromCollection": "Remove from collection",
     "RemoveFromPlaylist": "Remove from playlist",
+    "RemoveFromSection": "Remove from {0}",
     "RenderPgsSubtitle": "Experimental PGS and VobSub subtitle rendering",
     "RenderPgsSubtitleHelp": "Determine if the client should render PGS and VobSub subtitles instead of using burned in subtitles. This can avoid server-side transcoding in exchange of client-side rendering performance.",
     "Repeat": "Repeat",

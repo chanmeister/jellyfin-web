@@ -14,6 +14,7 @@ import { appRouter } from './router/appRouter';
 import itemHelper, { canEditPlaylist } from './itemHelper';
 import { playbackManager } from './playback/playbackmanager';
 import toast from './toast/toast';
+import { queryClient } from '../utils/query/queryClient';
 import * as userSettings from '../scripts/settings/userSettings';
 
 /** Item types that support downloading all children. */
@@ -331,6 +332,14 @@ export async function getCommands(options) {
         }
     }
 
+    if (options.homeSection === 'resume' || options.homeSection === 'nextup') {
+        commands.push({
+            name: globalize.translate('RemoveFromSection', globalize.translate(options.homeSectionTitle)),
+            id: options.homeSection === 'resume' ? 'removefromresume' : 'removefromnextup',
+            icon: 'remove_circle_outline'
+        });
+    }
+
     if (options.collectionId) {
         commands.push({
             name: globalize.translate('RemoveFromCollection'),
@@ -639,6 +648,26 @@ function executeCommand(item, id, options) {
                     getResolveFunction(resolve, id, true)();
                 });
                 break;
+            case 'removefromresume':
+                // Forget the saved position; the item stays unwatched and keeps its place in Next Up
+                apiClient.ajax({
+                    type: 'POST',
+                    url: apiClient.getUrl('UserItems/' + itemId + '/UserData', { userId: options.user.Id }),
+                    data: JSON.stringify({ PlaybackPositionTicks: 0 }),
+                    contentType: 'application/json'
+                }).then(function () {
+                    void queryClient.invalidateQueries({ queryKey: ['User', options.user.Id, 'ResumeItems'] });
+                    getResolveFunction(resolve, id, true)();
+                }, reject);
+                break;
+            case 'removefromnextup': {
+                const hidden = userSettings.hiddenNextUpEpisodes();
+                if (!hidden.includes(itemId)) {
+                    userSettings.hiddenNextUpEpisodes([...hidden, itemId]);
+                }
+                getResolveFunction(resolve, id, true)();
+                break;
+            }
             case 'removefromcollection':
                 apiClient.ajax({
                     type: 'DELETE',

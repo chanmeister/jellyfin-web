@@ -112,6 +112,7 @@ function showContextMenu(card, options = {}) {
     getItem(card).then(item => {
         const playlistId = card.getAttribute('data-playlistid');
         const collectionId = card.getAttribute('data-collectionid');
+        const homeSection = dom.parentWithAttribute(card, 'data-homesection');
 
         if (playlistId) {
             const elem = dom.parentWithAttribute(card, 'data-playlistitemid');
@@ -169,6 +170,8 @@ function showContextMenu(card, options = {}) {
                     playlistId,
                     canEditPlaylist: !!playlistPerms.CanEdit,
                     collectionId,
+                    homeSection: homeSection?.getAttribute('data-homesection'),
+                    homeSectionTitle: homeSection?.getAttribute('data-homesectiontitle'),
                     user,
                     ...options
                 });

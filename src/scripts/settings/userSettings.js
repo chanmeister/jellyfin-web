@@ -548,6 +548,21 @@ export class UserSettings {
     }
 
     /**
+     * Get or set the Next Up episodes the user removed from Next Up.
+     * A show comes back once its next episode changes, i.e. after watching more of it.
+     * @param {string[]} [val] - Episode ids to save; leave out to get them.
+     * @return {string[]} Episode ids.
+     */
+    hiddenNextUpEpisodes(val) {
+        if (val !== undefined) {
+            return this.set('hiddenNextUpEpisodes', val.join(','));
+        }
+
+        const value = this.get('hiddenNextUpEpisodes');
+        return value ? value.split(',').filter(Boolean) : [];
+    }
+
+    /**
      * Get or set rewatching in next up.
      * @param {boolean|undefined} [val] - If rewatching items should be included in next up.
      * @returns {boolean} Rewatching in next up state.
@@ -739,6 +754,7 @@ export const enableBlurhash = currentSettings.enableBlurhash.bind(currentSetting
 export const enableBackdrops = currentSettings.enableBackdrops.bind(currentSettings);
 export const detailsBanner = currentSettings.detailsBanner.bind(currentSettings);
 export const useEpisodeImagesInNextUpAndResume = currentSettings.useEpisodeImagesInNextUpAndResume.bind(currentSettings);
+export const hiddenNextUpEpisodes = currentSettings.hiddenNextUpEpisodes.bind(currentSettings);
 export const language = currentSettings.language.bind(currentSettings);
 export const dateTimeLocale = currentSettings.dateTimeLocale.bind(currentSettings);
 export const skipBackLength = currentSettings.skipBackLength.bind(currentSettings);
