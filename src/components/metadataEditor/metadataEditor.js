@@ -172,6 +172,11 @@ function onSubmit(e) {
         })
     };
 
+    // Stored with the locked fields so the server stops adding images to this folder
+    if (currentItem.Type === 'Folder' && form.querySelector('#chkPlainFolder').checked) {
+        item.LockedFields.push('PlainFolder');
+    }
+
     item.ProviderIds = { ...currentItem.ProviderIds };
 
     const idElements = form.querySelectorAll('.txtExternalId');
@@ -332,6 +337,7 @@ function onResetClick() {
     });
 
     form.querySelector('#chkLockData').checked = false;
+    form.querySelector('#chkPlainFolder').checked = false;
     showElement('.providerSettingsContainer');
 
     const lockedFields = form.querySelectorAll('.selectLockedField');
@@ -799,6 +805,14 @@ function fillItemInfo(context, item, parentalRatingOptions) {
         showElement('.providerSettingsContainer', context);
     }
     fillMetadataSettings(context, item, item.LockedFields);
+
+    if (item.Type === 'Folder') {
+        showElement('.plainFolderContainer', context);
+        context.querySelector('#chkPlainFolder').checked = (item.LockedFields || []).indexOf('PlainFolder') !== -1;
+    } else {
+        hideElement('.plainFolderContainer', context);
+        context.querySelector('#chkPlainFolder').checked = false;
+    }
 
     context.querySelector('#txtPath').value = item.Path || '';
     context.querySelector('#txtName').value = item.Name || '';

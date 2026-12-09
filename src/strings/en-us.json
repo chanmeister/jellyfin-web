@@ -829,6 +829,8 @@
     "LabelLocalHttpServerPortNumber": "Local HTTP port number",
     "LabelLocalHttpServerPortNumberHelp": "The TCP port number for the HTTP server.",
     "LabelLockItemToPreventChanges": "Lock this item to prevent future metadata changes",
+    "LabelShowAsPlainFolder": "Show as a plain folder",
+    "LabelShowAsPlainFolderHelp": "Removes this folder's images and stops Jellyfin from adding any, so it is shown with a folder icon. The movies and shows inside keep their own images.",
     "LabelLoginDisclaimer": "Login disclaimer",
     "LabelLoginDisclaimerHelp": "A message that will be displayed at the bottom of the login page.",
     "LabelLogs": "Logs",
