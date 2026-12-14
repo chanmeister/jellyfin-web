@@ -1,3 +1,4 @@
+import Explore from '@mui/icons-material/Explore';
 import Favorite from '@mui/icons-material/Favorite';
 import Home from '@mui/icons-material/Home';
 import Divider from '@mui/material/Divider';
@@ -51,6 +52,14 @@ const MainDrawerContent = () => {
                             <Favorite />
                         </ListItemIcon>
                         <ListItemText primary={globalize.translate('Favorites')} />
+                    </ListItemLink>
+                </ListItem>
+                <ListItem disablePadding>
+                    <ListItemLink to='/discover' selected={location.pathname === '/discover'}>
+                        <ListItemIcon>
+                            <Explore />
+                        </ListItemIcon>
+                        <ListItemText primary='Discover' />
                     </ListItemLink>
                 </ListItem>
             </List>

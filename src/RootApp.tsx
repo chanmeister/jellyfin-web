@@ -1,4 +1,5 @@
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
+import { defaultShouldDehydrateQuery } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import React from 'react';
 
@@ -19,7 +20,11 @@ const RootApp = () => (
         client={queryClient}
         persistOptions={{
             buster: __JF_BUILD_VERSION__,
-            persister
+            persister,
+            dehydrateOptions: {
+                // A query can opt out with meta: { persist: false } when it must come from the server on each visit
+                shouldDehydrateQuery: query => defaultShouldDehydrateQuery(query) && query.meta?.persist !== false
+            }
         }}
     >
         <ApiProvider>
