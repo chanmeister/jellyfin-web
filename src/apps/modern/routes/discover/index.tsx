@@ -3,7 +3,6 @@ import CloseIcon from '@mui/icons-material/Close';
 import Download from '@mui/icons-material/Download';
 import DoneAll from '@mui/icons-material/DoneAll';
 import OpenInNew from '@mui/icons-material/OpenInNew';
-import PhoneAndroid from '@mui/icons-material/PhoneAndroid';
 import PlayArrow from '@mui/icons-material/PlayArrow';
 import Refresh from '@mui/icons-material/Refresh';
 import Star from '@mui/icons-material/Star';
@@ -52,7 +51,6 @@ interface DiscoverResult {
     TrendingMovies: DiscoverItem[];
     TrendingShows: DiscoverItem[];
     Generated: string;
-    CanSendToPhone: boolean;
 }
 
 type HideReason = 'Watched' | 'NotInterested';
@@ -182,12 +180,10 @@ const Row: FC<{ title: string, subtitle?: string, items: DiscoverItem[], onOpen:
 
 const DetailsDialog: FC<{
     item: DiscoverItem | null,
-    canSendToPhone: boolean,
     onClose: () => void,
     onHide: (item: DiscoverItem, reason: HideReason) => void
-}> = ({ item, canSendToPhone, onClose, onHide }) => {
-    const { api, user } = useApi();
-    const [ sendState, setSendState ] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+}> = ({ item, onClose, onHide }) => {
+    const { api } = useApi();
 
     // Only offer the button when TMDb has a trailer to stream
     const { data: trailer } = useQuery({
@@ -209,44 +205,20 @@ const DetailsDialog: FC<{
         staleTime: 60 * 60 * 1000
     });
 
-    const close = useCallback(() => {
-        setSendState('idle');
-        onClose();
-    }, [ onClose ]);
-
-    const sendToPhone = useCallback(async () => {
-        if (!api || !item) return;
-        setSendState('sending');
-        try {
-            await api.axiosInstance.post(
-                `${api.basePath}/Discover/SendToPhone`,
-                null,
-                {
-                    params: { type: item.Type, tmdbId: item.TmdbId, userId: user?.Id },
-                    headers: { Authorization: api.authorizationHeader }
-                });
-            setSendState('sent');
-        } catch {
-            setSendState('failed');
-        }
-    }, [ api, item, user ]);
-
     const hideWatched = useCallback(() => {
         if (item) onHide(item, 'Watched');
-        setSendState('idle');
     }, [ item, onHide ]);
 
     const hideNotInterested = useCallback(() => {
         if (item) onHide(item, 'NotInterested');
-        setSendState('idle');
     }, [ item, onHide ]);
 
     if (!item) return null;
 
     return (
-        <Dialog open onClose={close} maxWidth='md' fullWidth>
+        <Dialog open onClose={onClose} maxWidth='md' fullWidth>
             <IconButton
-                onClick={close}
+                onClick={onClose}
                 aria-label='Close'
                 sx={{ position: 'absolute', top: 8, right: 8, zIndex: 1, color: 'common.white', bgcolor: 'rgba(0, 0, 0, 0.5)', '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.7)' } }}
             >
@@ -278,20 +250,7 @@ const DetailsDialog: FC<{
                             Watch trailer
                         </Button>
                     )}
-                    {canSendToPhone && (
-                        <Button
-                            variant='outlined'
-                            color='inherit'
-                            startIcon={sendState === 'sending' ? <CircularProgress size={16} /> : <PhoneAndroid />}
-                            onClick={sendToPhone}
-                            disabled={sendState === 'sending' || sendState === 'sent'}
-                        >
-                            {sendState === 'sent' ? 'Sent to your phone' : 'Send to my phone'}
-                        </Button>
-                    )}
                 </Stack>
-                {sendState === 'sent' && <Alert severity='success' sx={{ mb: 2 }}>Tap the notification on your phone to pick a download.</Alert>}
-                {sendState === 'failed' && <Alert severity='error' sx={{ mb: 2 }}>The notification could not be sent.</Alert>}
 
                 {item.Overview && <Typography sx={{ mb: 2 }}>{item.Overview}</Typography>}
                 {item.BecauseOf.length > 0 && (
@@ -468,7 +427,7 @@ const Discover: FC = () => {
                 )}
             </Box>
 
-            <DetailsDialog item={selected} canSendToPhone={!!data?.CanSendToPhone} onClose={onCloseDetails} onHide={onHide} />
+            <DetailsDialog item={selected} onClose={onCloseDetails} onHide={onHide} />
 
             <Snackbar
                 open={!!lastHidden}
