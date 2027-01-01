@@ -369,6 +369,35 @@ function reloadPlayButtons(page, item) {
     return canPlay;
 }
 
+/**
+ * Offers "Play from beginning" on a show or season when its Play button resumes a half-watched episode.
+ */
+function reloadEpisodeInProgress(instance, page, item) {
+    instance._episodeInProgress = null;
+
+    if (!isShowOrSeason(item) || !playbackManager.canPlay(item)) return;
+
+    // Identifies this load, so a slow answer for a page the user already left is ignored
+    const request = {};
+    instance._episodeInProgressRequest = request;
+
+    playbackManager.getEpisodeInProgress(item).then(episode => {
+        if (!episode || instance._episodeInProgressRequest !== request) return;
+
+        instance._episodeInProgress = episode;
+        hideAll(page, 'btnReplay', true);
+        for (const btnPlay of page.querySelectorAll('.btnPlay')) {
+            btnPlay.title = globalize.translate('ButtonResume');
+        }
+    }).catch(err => {
+        console.warn('[itemDetails] failed to look up the episode in progress', err);
+    });
+}
+
+function isShowOrSeason(item) {
+    return item.Type === 'Series' || item.Type === 'Season';
+}
+
 function reloadUserDataButtons(page, item) {
     let i;
     let length;
@@ -578,6 +607,7 @@ function reloadFromItem(instance, page, params, item, user) {
     renderTimerEditor(page, item, apiClient, user);
     setInitialCollapsibleState(page, item, apiClient, params.context, user);
     const canPlay = reloadPlayButtons(page, item);
+    reloadEpisodeInProgress(instance, page, item);
 
     setTrailerButtonVisibility(page, item);
 
@@ -1970,8 +2000,10 @@ export default function (view, params) {
         };
     }
 
-    function playItem(item, startPosition) {
+    function playItem(item, startPosition, resume) {
         const playOptions = getPlayOptions(startPosition);
+        // A show or season has no position of its own, it continues from the episode in progress
+        playOptions.resume = resume && isShowOrSeason(item);
         playOptions.items = [item];
         playbackManager.play(playOptions);
     }
@@ -1993,7 +2025,13 @@ export default function (view, params) {
             return;
         }
 
-        playItem(item, mode === ItemAction.Resume ? (item.UserData?.PlaybackPositionTicks || 0) : 0);
+        if (mode !== ItemAction.Resume && isShowOrSeason(item) && self._episodeInProgress) {
+            // Start over the episode that Play would have resumed
+            playItem(self._episodeInProgress, 0);
+            return;
+        }
+
+        playItem(item, mode === ItemAction.Resume ? (item.UserData?.PlaybackPositionTicks || 0) : 0, mode === ItemAction.Resume);
     }
 
     function onPlayClick() {
@@ -2100,6 +2138,7 @@ export default function (view, params) {
         if (userData) {
             currentItem.UserData = userData;
             reloadPlayButtons(view, currentItem);
+            reloadEpisodeInProgress(self, view, currentItem);
             autoFocus(view);
         }
     }
@@ -2175,6 +2214,7 @@ export default function (view, params) {
         const selectedId = view.querySelector('.selectSource').value;
         if (!selectedId || !currentItem || selectedId === currentItem.Id) {
             reloadPlayButtons(view, currentItem);
+            if (currentItem) reloadEpisodeInProgress(self, view, currentItem);
             reloadUserDataButtons(view, currentItem);
             return;
         }

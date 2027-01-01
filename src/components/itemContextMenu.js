@@ -811,6 +811,8 @@ function play(item, resume, queue, queueNext) {
         playbackManager[method]({
             items: [item],
             startPositionTicks: startPosition,
+            // A show or season has no position of its own, it continues from the episode in progress
+            resume: resume && (item.Type === 'Series' || item.Type === 'Season'),
             queryOptions: {
                 SortBy: sortValues.sortBy,
                 SortOrder: sortValues.sortOrder

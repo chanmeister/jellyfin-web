@@ -654,6 +654,39 @@ function showPlaybackInfoErrorMessage(instance, errorCode) {
     });
 }
 
+/** Items whose Play button continues from the saved position. Folders, playlists and music start from the top. */
+const RESUMABLE_ITEM_TYPES = new Set([
+    BaseItemKind.Series,
+    BaseItemKind.Season,
+    BaseItemKind.Episode,
+    BaseItemKind.Movie,
+    BaseItemKind.Video,
+    BaseItemKind.MusicVideo
+]);
+
+/**
+ * Gets the id of the episode the user is in the middle of: the one played last, unless it was finished.
+ * An older half-watched episode does not count, so Play never jumps back behind what was watched since.
+ */
+async function getEpisodeIdToResume(apiClient, parentId) {
+    try {
+        const { Items } = await apiClient.getItems(apiClient.getCurrentUserId(), {
+            ParentId: parentId,
+            IncludeItemTypes: BaseItemKind.Episode,
+            Recursive: true,
+            SortBy: ItemSortBy.DatePlayed,
+            SortOrder: 'Descending',
+            Limit: 1,
+            EnableTotalRecordCount: false
+        });
+        const lastPlayed = Items?.[0];
+        return lastPlayed?.UserData?.PlaybackPositionTicks ? lastPlayed.Id : undefined;
+    } catch (err) {
+        console.warn('[PlaybackManager] failed to look up the episode to resume', err);
+        return undefined;
+    }
+}
+
 function normalizePlayOptions(playOptions) {
     playOptions.fullscreen = playOptions.fullscreen !== false;
 }
@@ -2002,10 +2035,14 @@ export class PlaybackManager {
             const SeriesId = firstItem.SeriesId || firstItem.Id;
             const UserId = apiClient.getCurrentUserId();
 
-            let startItemId;
+            const resumeItemId = options.resume && !options.shuffle && items.length === 1 ?
+                await getEpisodeIdToResume(apiClient, firstItem.Id) :
+                undefined;
+
+            let startItemId = seasonId ? undefined : resumeItemId;
 
             // Start from a specific (the next unwatched) episode if we want to watch in order and have not chosen a specific season
-            if (!options.shuffle && !seasonId) {
+            if (!options.shuffle && !seasonId && !startItemId) {
                 const nextUp = await apiClient.getNextUpEpisodes({ SeriesId, UserId });
                 startItemId = nextUp?.Items?.[0]?.Id;
             }
@@ -2042,7 +2079,10 @@ export class PlaybackManager {
                         break;
                     }
                 }
-                episodesResult.StartIndex = episodesResult.StartIndex || seasonStartIndex || 0;
+                const resumeIndex = resumeItemId ? episodesResult.Items.findIndex(e => e.Id === resumeItemId) : -1;
+                episodesResult.StartIndex = resumeIndex >= 0 ?
+                    resumeIndex :
+                    (episodesResult.StartIndex || seasonStartIndex || 0);
             }
 
             // TODO: fix calling code to read episodesResult.StartIndex instead when set.
@@ -2110,6 +2150,18 @@ export class PlaybackManager {
         }
 
         self.translateItemsForPlayback = translateItemsForPlayback;
+
+        /**
+         * Gets the episode that Play on a show or season starts with, when the user is partway through it.
+         * @param {Object} item The series or season.
+         * @returns {Promise<Object|null>} The episode, or null when Play starts an episode from the beginning.
+         */
+        self.getEpisodeInProgress = async function (item) {
+            const options = { resume: true };
+            const result = await getSeriesOrSeasonPlaybackPromise(item, options, [item]);
+            const episode = result.Items[options.startIndex || 0];
+            return episode?.UserData?.PlaybackPositionTicks ? episode : null;
+        };
         self.getItemsForPlayback = getItemsForPlayback;
 
         self.play = async function (options) {
@@ -2141,8 +2193,17 @@ export class PlaybackManager {
                 })).Items;
             }
 
+            const requestedItem = items.length === 1 ? items[0] : null;
+
             // Prepare the list of items
             items = await translateItemsForPlayback(items, options);
+
+            // Continue where the user left off. The items were just loaded, so this also replaces
+            // an outdated position from a card that has been on screen for a while.
+            if (options.resume && RESUMABLE_ITEM_TYPES.has(requestedItem?.Type)) {
+                options.startPositionTicks = items[options.startIndex || 0]?.UserData?.PlaybackPositionTicks || 0;
+            }
+
             // Add any additional parts for movies or episodes
             items = await getAdditionalParts(items, options.mediaSourceId, options.startIndex || 0);
             // Adjust the start index for additional parts added to the queue

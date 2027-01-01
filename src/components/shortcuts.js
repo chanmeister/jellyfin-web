@@ -269,6 +269,7 @@ function executeAction(card, target, action) {
                 playbackManager.play({
                     ids: [playableItemId],
                     startPositionTicks: startPositionTicks,
+                    resume: true,
                     serverId: serverId,
                     queryOptions: {
                         SortBy: sortValues.sortBy,
