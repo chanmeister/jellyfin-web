@@ -317,6 +317,14 @@ export async function getCommands(options) {
         }
     }
 
+    if (itemHelper.canScanForNewFiles(item, user)) {
+        commands.push({
+            name: globalize.translate('ScanForNewFiles'),
+            id: 'scanfornewfiles',
+            icon: 'find_replace'
+        });
+    }
+
     if (itemHelper.canRefreshMetadata(item, user)) {
         commands.push({
             name: globalize.translate('RefreshMetadata'),
@@ -594,6 +602,23 @@ function executeCommand(item, id, options) {
                 break;
             case 'movetoshowfolder':
                 moveToShowFolder(apiClient, item).then(getResolveFunction(resolve, id, true), reject);
+                break;
+            case 'scanfornewfiles':
+                // The same request as the refresh dialog's "Scan for new and updated files", without the dialog
+                apiClient.refreshItem(itemId, {
+                    Recursive: true,
+                    ImageRefreshMode: 'Default',
+                    MetadataRefreshMode: 'Default',
+                    ReplaceAllImages: false,
+                    RegenerateTrickplay: false,
+                    ReplaceAllMetadata: false
+                }).then(function () {
+                    toast(globalize.translate('ScanForNewFilesStarted'));
+                    getResolveFunction(resolve, id)();
+                }, function (response) {
+                    toast(globalize.translate('ErrorDefault'));
+                    reject(response);
+                });
                 break;
             case 'refresh':
                 refresh(apiClient, item);

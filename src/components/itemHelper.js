@@ -323,6 +323,16 @@ export function canRefreshMetadata (item, user) {
     return false;
 }
 
+/** Item types that come from files on disk, so the server can look for new and changed files in them. */
+const SCANNABLE_TYPES = [
+    'CollectionFolder', 'Folder', 'Series', 'Season', 'Episode', 'Movie', 'Video', 'MusicVideo', 'Trailer',
+    'MusicArtist', 'MusicAlbum', 'Audio', 'AudioBook', 'Book', 'PhotoAlbum', 'Photo'
+];
+
+export function canScanForNewFiles (item, user) {
+    return canRefreshMetadata(item, user) && SCANNABLE_TYPES.includes(item.Type);
+}
+
 export function supportsMediaSourceSelection (item) {
     if (item.MediaType !== 'Video') {
         return false;
@@ -368,6 +378,7 @@ export default {
     canRate: canRate,
     canConvert: canConvert,
     canRefreshMetadata: canRefreshMetadata,
+    canScanForNewFiles: canScanForNewFiles,
     supportsMediaSourceSelection: supportsMediaSourceSelection,
     sortTracks: sortTracks
 };
